@@ -193,11 +193,20 @@ function exitGhost( game, g ) {
   if ( !canMove( grid, Math.round( g.x ), Math.round( g.y ), 'up', 'ghost' ) ) return;
 }
 
-function moveGhost( game, g ) {
+function moveGhost( game, g, frame ) {
   if ( !g.released ) return; // fantasma aun en la pen: inmovil, sin decidir
 
   const grid = game.grid;
   const width = grid[ 0 ].length;
+
+  // Si tarda demasiado en cruzar, recolocar en la puerta y seguir saliendo.
+  if ( g.exiting && g.releaseFrame !== null &&
+       frame - g.releaseFrame >= EXIT_TIMEOUT_FRAMES ) {
+    const index = game.ghosts.indexOf( g );
+    g.x = index % 2 === 0 ? 13 : 14;
+    g.y = 12;
+    g.dir = 'up';
+  }
 
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
@@ -250,7 +259,7 @@ function releaseGhosts( game, frame ) {
 function update( game, frame ) {
   releaseGhosts( game, frame );
   movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+  game.ghosts.forEach( ( g ) => moveGhost( game, g, frame ) );
 
   for ( const g of game.ghosts ) {
     if ( collides( game.pacman, g ) ) {
