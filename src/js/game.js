@@ -12,6 +12,7 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const RELEASE_FRAMES = 90;  // 1,5 s a 60 fps entre liberaciones de fantasmas
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -177,7 +178,17 @@ function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
 
-function update( game ) {
+// Libera fantasmas de la pen en orden fijo segun el contador de frames.
+// frame es la unica fuente de tiempo (lo incrementa main.js); sin reloj.
+function releaseGhosts( game, frame ) {
+  const releasedCount = Math.min( 4, Math.floor( frame / RELEASE_FRAMES ) + 1 );
+  game.ghosts.forEach( ( g, i ) => {
+    if ( i < releasedCount ) g.released = true;
+  } );
+}
+
+function update( game, frame ) {
+  releaseGhosts( game, frame );
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
