@@ -84,6 +84,7 @@ Convenciones que se mantienen:
 5. **`src/js/game.js` (límite de tiempo):** al inicio de `moveGhost()`, si `released && exiting && g.y > 11 && frame - releaseFrame >= EXIT_TIMEOUT_FRAMES`, recolocar al fantasma en la celda de salida de la puerta correspondiente a su índice (`x = 13` para índice par, `x = 14` para impar, `y = 12`), fijar `dir = 'up'` y actualizar `releaseFrame = frame` para que la recolocación ocurra una sola vez. La condición `g.y > 11` evita recolocar a un fantasma que ya cruzó pero aún se aleja por la fila 11. `update()` pasa `frame` a `moveGhost()`. Verificar que ningún fantasma conserva `exiting === true` de forma indefinida.
 6. **`src/js/game.js` (IA):** `decideGhost()` sigue intacto y solo se ejecuta cuando `exiting === false`. Verificar que Blinky persigue con Manhattan desde el momento en que cruza la puerta y que los demás conservan sus reglas de la SPEC 01.
 7. **Verificación final en navegador:** abrir `src/index.html`, iniciar partida y comprobar visualmente que los cuatro fantasmas arrancan separados, que los tres de la pen salen por la puerta en orden y que Blinky alcanza a Pac-Man antes que los otros.
+8. **`src/js/game.js` (ojos estables en callejón):** en `decideGhost()`, añadir una comprobación de callejón: una dirección candidata se descarta si su celda destino solo permite regresar por donde vino. Cuando no queda ninguna opción válida (como en (4,11), donde los cuatro vecinos son muro), conservar `g.dir` en lugar de asignar la inversión. El fallback anterior alternaba `left`/`right` cada frame y hacía que los ojos de Blinky parpadearan sin que el fantasma se moviera. Verificar con simulación hasta el frame 600 que `g.dir` no cambia una vez que Blinky se detiene.
 
 ## Acceptance criteria
 
@@ -103,6 +104,7 @@ Convenciones que se mantienen:
 - [ ] Los fantasmas siguen sin atravesar muros (`1`) y sí pueden cruzar la puerta (`3`) y el túnel de la fila 14.
 - [ ] `update()` no llama a `performance.now()` ni a `Date.now()`.
 - [ ] Tras perder una vida, las posiciones, `released`, `exiting` y `releaseFrame` vuelven a su estado inicial.
+- [ ] Tras salir de la pen, Blinky no oscila entre `left` y `right` en (4,11): su `dir` permanece estable en simulaciones de al menos 600 frames.
 
 ## Decisions
 
@@ -112,6 +114,7 @@ Convenciones que se mantienen:
 - **Yes:** `BLINKY_SPEED = 0.15` celdas/frame (50% más rápido que los otros). Refuerza su rol de perseguidor sin cambiar la velocidad de Pac-Man (`0.125`).
 - **Yes:** revertir explícitamente el "No: velocidades distintas por fantasma" de SPEC 01. El nuevo requisito del usuario prevalece; SPEC 01 se deja intacta para conservar el historial y esta spec registra el cambio.
 - **Yes:** conservar el orden de `GHOST_STARTS` y el de liberación. Evita reordenar colores en `render.js` y mantiene la dificultad predecible.
+- **Yes:** filtrar direcciones que llevan a un callejón sin salida y conservar `g.dir` cuando no queda ninguna opción en `decideGhost()`. En (4,11) los cuatro vecinos son muro: el fallback anterior asignaba la inversión, `moveGhost()` no podía moverse y los ojos alternaban `left`/`right` cada frame. La dirección estable elimina el parpadeo sin cambiar la regla de Manhattan.
 - **No:** mover la puerta, agrandar la pen ni cambiar `MAZE_STR`. El laberinto es fiel al original y el problema es de estado inicial y de ruta, no de geometría.
 - **No:** cambiar la IA de Pinky, Inky ni Clyde. Sus reglas ya están cubiertas por SPEC 01 y esta spec solo afecta a cómo salen de la pen.
 - **No:** `performance.now()` ni `Date.now()`. El diseño de SPEC 01 usa frames y esta spec mantiene esa inversión.
@@ -125,6 +128,7 @@ Convenciones que se mantienen:
 | Recolocar en la puerta puede solapar dos fantasmas con la misma paridad  | La recolocación usa `x = 13` para índice par y `x = 14` para impar, distinto por construcción.                                                          |
 | El timeout se dispara cada frame y devuelve al fantasma a la puerta      | La recolocación solo ocurre si `g.y > 11` y actualiza `releaseFrame = frame`, así que aplica una sola vez por liberación.                               |
 | Blinky arranca fuera de la pen y su `exiting` podría activarse por error | `createGame()` y `resetPositions()` fijan `exiting` según `i === 0`, y `releaseGhosts()` no lo reactiva para el índice 0 porque ya está `released`.     |
+| Filtrar callejones reduce las opciones de Pinky, Inky y Clyde | El filtro solo descarta celdas sin salida real; si no queda ninguna opción se conserva la dirección actual en vez de invertir.                          |
 | A 120 fps los 60 frames duran medio segundo                              | Se documenta que el diseño usa frames, no segundos reales, igual que `RELEASE_FRAMES` en SPEC 01.                                                       |
 | El `frame` global sigue creciendo durante overlays                       | `update()` solo corre en estado `playing`; los flags se reinician en `createGame()`, por lo que `releaseFrame` siempre es relativo a la partida activa. |
 

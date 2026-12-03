@@ -142,15 +142,26 @@ function pacmanAhead( p, steps ) {
   return { x: Math.round( p.x ) + d.x * steps, y: Math.round( p.y ) + d.y * steps };
 }
 
+// La celda destino tiene salida que no sea volver por donde se vino?
+// Evita que el fantasma entre en un callejon y invierta la marcha cada frame.
+function hasExit( grid, x, y, fromDir ) {
+  return Object.keys( DIRS ).some(
+    ( dir ) => dir !== OPPOSITE[ fromDir ] && canMove( grid, x, y, dir, 'ghost' )
+  );
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
 
-  const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
-  );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  const options = Object.keys( DIRS ).filter( ( dir ) => {
+    if ( dir === OPPOSITE[ g.dir ] || !canMove( grid, g.x, g.y, dir, 'ghost' ) ) return false;
+    const d = DIRS[ dir ];
+    return hasExit( grid, g.x + d.x, g.y + d.y, dir );
+  } );
+  // Sin salida (callejon): conservar la direccion actual. Cambiarla aqui
+  // haria que los ojos oscilaran cada frame sin que el fantasma se mueva.
+  const choices = options.length ? options : [ g.dir ];
 
   const px = Math.round( p.x );
   const py = Math.round( p.y );
