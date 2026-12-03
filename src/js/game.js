@@ -16,6 +16,11 @@ const BLINKY_SPEED = 0.15;  // 50% mas rapido: perseguidor directo
 const RELEASE_FRAMES = 90;  // 1,5 s a 60 fps entre liberaciones de fantasmas
 const EXIT_TIMEOUT_FRAMES = 60; // 1 s a 60 fps para cruzar la puerta tras liberarse
 
+const POWER_PELLET = 4;      // tile de pildora de poder (caracter 'o' en MAZE_STR)
+const FRIGHT_FRAMES = 300;   // 5 s a 60 fps de efecto de miedo
+const FRIGHT_GHOST_SPEED = 0.075; // mitad de GHOST_SPEED (0.1)
+const EAT_GHOST_POINTS = 200; // se duplica por cada fantasma del mismo efecto
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -24,13 +29,20 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  let powerPellets = 0;
+  for ( const row of grid ) for ( const v of row ) {
+    if ( v === 2 ) dots++;
+    else if ( v === POWER_PELLET ) powerPellets++;
+  }
 
   return {
     state: 'start',
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    powerPellets,
+    frightStartFrame: null, // frame en que se comio la ultima pildora; null = inactivo
+    ghostsEaten: 0,         // fantasmas comidos en el efecto actual
     grid,
     pacman: {
       x: PACMAN_START.x,
