@@ -112,6 +112,32 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+function manhattan( x, y, tx, ty ) {
+  return Math.abs( x - tx ) + Math.abs( y - ty );
+}
+
+// Elige la direccion de `choices` que minimiza (o maximiza) la distancia
+// Manhattan desde la celda siguiente del fantasma hasta el objetivo.
+function chooseByTarget( g, choices, tx, ty, maximize ) {
+  let best = choices[ 0 ];
+  let bestDist = maximize ? -Infinity : Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const dist = manhattan( g.x + d.x, g.y + d.y, tx, ty );
+    if ( ( maximize && dist > bestDist ) || ( !maximize && dist < bestDist ) ) {
+      bestDist = dist;
+      best = dir;
+    }
+  }
+  return best;
+}
+
+// Celda `steps` celdas delante de Pac-Man en su direccion actual.
+function pacmanAhead( p, steps ) {
+  const d = DIRS[ p.dir ] || DIRS.left;
+  return { x: Math.round( p.x ) + d.x * steps, y: Math.round( p.y ) + d.y * steps };
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
@@ -122,28 +148,36 @@ function decideGhost( game, g ) {
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
-    }
-    g.dir = best;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+
+  if ( g.kind === 'blinky' ) {
+    // Perseguidor directo: minimiza Manhattan a Pac-Man.
+    g.dir = chooseByTarget( g, choices, px, py, false );
+  } else if ( g.kind === 'pinky' ) {
+    // Emboscada: apunta 4 celdas por delante de Pac-Man.
+    const target = pacmanAhead( p, 4 );
+    g.dir = chooseByTarget( g, choices, target.x, target.y, false );
+  } else if ( g.kind === 'inky' ) {
+    // Intercepcion: duplica el vector de Blinky hacia 2 celdas por delante
+    // de Pac-Man. Blinky siempre existe (y siempre esta liberado).
+    const ahead = pacmanAhead( p, 2 );
+    const blinky = game.ghosts.find( ( ghost ) => ghost.kind === 'blinky' ) || g;
+    const tx = ahead.x + ( ahead.x - blinky.x );
+    const ty = ahead.y + ( ahead.y - blinky.y );
+    g.dir = chooseByTarget( g, choices, tx, ty, false );
+  } else if ( g.kind === 'clyde' ) {
+    // Persigue a distancia, pero huye si esta a menos de 8 celdas.
+    const dist = manhattan( g.x, g.y, px, py );
+    g.dir = chooseByTarget( g, choices, px, py, dist < 8 );
   } else {
     g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
   }
 }
 
 function moveGhost( game, g ) {
+  if ( !g.released ) return; // fantasma aun en la pen: inmovil, sin decidir
+
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
