@@ -12,7 +12,9 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const BLINKY_SPEED = 0.15;  // 50% mas rapido: perseguidor directo
 const RELEASE_FRAMES = 90;  // 1,5 s a 60 fps entre liberaciones de fantasmas
+const EXIT_TIMEOUT_FRAMES = 60; // 1 s a 60 fps para cruzar la puerta tras liberarse
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -41,9 +43,11 @@ function createGame() {
       x: g.x,
       y: g.y,
       dir: 'up',
-      speed: GHOST_SPEED,
+      speed: i === 0 ? BLINKY_SPEED : GHOST_SPEED,
       kind: g.kind,
       released: i === 0, // solo Blinky arranca activo; los demas esperan en la pen
+      exiting: i === 0,  // Blinky arranca ya fuera; los demas salen al liberarse
+      releaseFrame: null,
     } ) ),
   };
 }
@@ -138,15 +142,29 @@ function pacmanAhead( p, steps ) {
   return { x: Math.round( p.x ) + d.x * steps, y: Math.round( p.y ) + d.y * steps };
 }
 
+// La celda destino tiene salida que no sea volver por donde se vino?
+// Evita que el fantasma entre en un callejon y invierta la marcha cada frame.
+function hasExit( grid, x, y, fromDir ) {
+  return Object.keys( DIRS ).some(
+    ( dir ) => dir !== OPPOSITE[ fromDir ] && canMove( grid, x, y, dir, 'ghost' )
+  );
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
 
-  const options = Object.keys( DIRS ).filter(
+  const passable = Object.keys( DIRS ).filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
   );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  const options = passable.filter( ( dir ) => {
+    const d = DIRS[ dir ];
+    return hasExit( grid, g.x + d.x, g.y + d.y, dir );
+  } );
+  // Preferir rutas con salida; si no las hay, usar cualquier celda transitable
+  // antes que quedarse mirando un muro. Solo si no hay ninguna se conserva
+  // la direccion actual (evita el parpadeo de ojos en callejones reales).
+  const choices = options.length ? options : ( passable.length ? passable : [ g.dir ] );
 
   const px = Math.round( p.x );
   const py = Math.round( p.y );
@@ -175,22 +193,62 @@ function decideGhost( game, g ) {
   }
 }
 
-function moveGhost( game, g ) {
+// Mientras sale de la pen, el fantasma sube por la puerta (fila 12) hasta
+// la fila 11 y luego se aleja por el pasillo antes de liberar la IA.
+function exitGhost( game, g ) {
+  const grid = game.grid;
+  const x = Math.round( g.x );
+  const y = Math.round( g.y );
+
+  if ( aligned( g.x ) && aligned( g.y ) && y <= 11 && ( x <= 10 || x >= 17 ) ) {
+    g.exiting = false;
+    return;
+  }
+
+  g.dir = y > 11 ? 'up' : ( x <= 13.5 ? 'left' : 'right' );
+  if ( !canMove( grid, x, y, g.dir, 'ghost' ) ) return;
+}
+
+function moveGhost( game, g, frame ) {
   if ( !g.released ) return; // fantasma aun en la pen: inmovil, sin decidir
 
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
+  // Si tarda demasiado en cruzar, recolocar en la puerta una sola vez.
+  if ( g.exiting && g.releaseFrame !== null && g.y > 11 &&
+       frame - g.releaseFrame >= EXIT_TIMEOUT_FRAMES ) {
+    const index = game.ghosts.indexOf( g );
+    g.x = index % 2 === 0 ? 13 : 14;
+    g.y = 12;
+    g.dir = 'up';
+    g.releaseFrame = frame;
+  }
+
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
-    decideGhost( game, g );
+    if ( g.exiting ) exitGhost( game, g );
+    else decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
+  const nx = g.x + d.x * g.speed;
+  const ny = g.y + d.y * g.speed;
+  // Validar la celda destino tambien entre alineaciones: con velocidad
+  // fraccionaria (0.15) la IA no se decide cada frame y podia entrar en un muro.
+  if ( !canMove( grid, Math.round( nx ), Math.round( ny ), g.dir, 'ghost' ) ) {
+    // Volver a la celda de la que viene, no al redondeo mas cercano:
+    // desde 11.55 yendo up el redondeo daria 12 (la puerta) en vez de 11.
+    const backX = ( d.x < 0 ) ? Math.floor( g.x ) : Math.ceil( g.x );
+    const backY = ( d.y < 0 ) ? Math.floor( g.y ) : Math.ceil( g.y );
+    g.x = d.x !== 0 ? backX : Math.round( g.x );
+    g.y = d.y !== 0 ? backY : Math.round( g.y );
+    return;
+  }
+  g.x = nx;
+  g.y = ny;
   wrapTunnel( g, width );
 }
 
@@ -204,7 +262,10 @@ function resetPositions( game ) {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.speed = i === 0 ? BLINKY_SPEED : GHOST_SPEED;
     g.released = i === 0;
+    g.exiting = i === 0;
+    g.releaseFrame = null;
   } );
 }
 
@@ -217,14 +278,18 @@ function collides( a, b ) {
 function releaseGhosts( game, frame ) {
   const releasedCount = Math.min( 4, Math.floor( frame / RELEASE_FRAMES ) + 1 );
   game.ghosts.forEach( ( g, i ) => {
-    if ( i < releasedCount ) g.released = true;
+    if ( i < releasedCount && !g.released ) {
+      g.released = true;
+      g.exiting = true;
+      g.releaseFrame = frame;
+    }
   } );
 }
 
 function update( game, frame ) {
   releaseGhosts( game, frame );
   movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+  game.ghosts.forEach( ( g ) => moveGhost( game, g, frame ) );
 
   for ( const g of game.ghosts ) {
     if ( collides( game.pacman, g ) ) {
