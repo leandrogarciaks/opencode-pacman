@@ -12,7 +12,9 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const BLINKY_SPEED = 0.15;  // 50% mas rapido: perseguidor directo
 const RELEASE_FRAMES = 90;  // 1,5 s a 60 fps entre liberaciones de fantasmas
+const EXIT_TIMEOUT_FRAMES = 60; // 1 s a 60 fps para cruzar la puerta tras liberarse
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -41,9 +43,11 @@ function createGame() {
       x: g.x,
       y: g.y,
       dir: 'up',
-      speed: GHOST_SPEED,
+      speed: i === 0 ? BLINKY_SPEED : GHOST_SPEED,
       kind: g.kind,
       released: i === 0, // solo Blinky arranca activo; los demas esperan en la pen
+      exiting: i === 0,  // Blinky arranca ya fuera; los demas salen al liberarse
+      releaseFrame: null,
     } ) ),
   };
 }
@@ -204,7 +208,10 @@ function resetPositions( game ) {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.speed = i === 0 ? BLINKY_SPEED : GHOST_SPEED;
     g.released = i === 0;
+    g.exiting = i === 0;
+    g.releaseFrame = null;
   } );
 }
 
