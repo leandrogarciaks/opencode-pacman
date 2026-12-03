@@ -185,7 +185,7 @@ function hasExit( grid, x, y, fromDir ) {
   );
 }
 
-function decideGhost( game, g ) {
+function decideGhost( game, g, frame ) {
   const grid = game.grid;
   const p = game.pacman;
 
@@ -203,6 +203,13 @@ function decideGhost( game, g ) {
 
   const px = Math.round( p.x );
   const py = Math.round( p.y );
+
+  // Asustado: huye maximizando la distancia Manhattan, sin importar su
+  // personalidad. Mantiene el filtro de callejones y el fallback anteriores.
+  if ( isFrightened( game, frame ) ) {
+    g.dir = chooseByTarget( g, choices, px, py, true );
+    return;
+  }
 
   if ( g.kind === 'blinky' ) {
     // Perseguidor directo: minimiza Manhattan a Pac-Man.
@@ -264,7 +271,7 @@ function moveGhost( game, g, frame ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
     if ( g.exiting ) exitGhost( game, g );
-    else decideGhost( game, g );
+    else decideGhost( game, g, frame );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
