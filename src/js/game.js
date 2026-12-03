@@ -27,10 +27,15 @@ function isFrightened( game, frame ) {
   return game.frightStartFrame !== null && frame - game.frightStartFrame < FRIGHT_FRAMES;
 }
 
-// Activa (o reinicia) el efecto al comer una pildora.
+// Activa (o reinicia) el efecto al comer una pildora. Todos los fantasmas
+// liberados invierten direccion de inmediato, aunque esten saliendo de la pen;
+// exitGhost() volvera a forzar su ruta en la siguiente alineacion.
 function activateFright( game, frame ) {
   game.frightStartFrame = frame;
   game.ghostsEaten = 0;
+  game.ghosts.forEach( ( g ) => {
+    if ( g.released ) g.dir = OPPOSITE[ g.dir ];
+  } );
 }
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
