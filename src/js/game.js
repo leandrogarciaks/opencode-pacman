@@ -98,7 +98,7 @@ function wrapTunnel( a, width ) {
   }
 }
 
-function movePacman( game ) {
+function movePacman( game, frame ) {
   const p = game.pacman;
   const grid = game.grid;
   const width = grid[ 0 ].length;
@@ -117,6 +117,13 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+    }
+    // Comer pildora de poder: reinicia el temporizador y el contador de puntos.
+    if ( grid[ p.y ][ p.x ] === POWER_PELLET ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.powerPellets--;
+      game.frightStartFrame = frame;
+      game.ghostsEaten = 0;
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -300,7 +307,7 @@ function releaseGhosts( game, frame ) {
 
 function update( game, frame ) {
   releaseGhosts( game, frame );
-  movePacman( game );
+  movePacman( game, frame );
   game.ghosts.forEach( ( g ) => moveGhost( game, g, frame ) );
 
   for ( const g of game.ghosts ) {
