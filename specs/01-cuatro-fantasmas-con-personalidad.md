@@ -1,6 +1,6 @@
 # SPEC 01 — Cuatro fantasmas con personalidades distintas
 
-> **Status:** Aprobado
+> **Status:** Implementado
 > **Depends on:** Ninguna
 > **Date:** 2026-12-03
 > **Objective:** Ampliar el juego a cuatro fantasmas con comportamientos distintos, uno de los cuales persigue agresivamente a Pac-Man, y liberarlos de la pen cada 90 frames.
