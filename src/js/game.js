@@ -296,6 +296,21 @@ function moveGhost( game, g, frame ) {
 }
 
 function resetPositions( game ) {
+  // Restaurar el efecto y las pildoras desde la matriz pristina: solo se
+  // copian sus celdas 4, sin tocar dots ni paredes ya comidas/movidas.
+  game.frightStartFrame = null;
+  game.ghostsEaten = 0;
+  let powerPellets = 0;
+  for ( let y = 0; y < MAZE.length; y++ ) {
+    for ( let x = 0; x < MAZE[ y ].length; x++ ) {
+      if ( MAZE[ y ][ x ] === POWER_PELLET ) {
+        game.grid[ y ][ x ] = POWER_PELLET;
+        powerPellets++;
+      }
+    }
+  }
+  game.powerPellets = powerPellets;
+
   const p = game.pacman;
   p.x = PACMAN_START.x;
   p.y = PACMAN_START.y;
