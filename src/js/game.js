@@ -179,18 +179,20 @@ function decideGhost( game, g ) {
   }
 }
 
-// Mientras sale de la pen, el fantasma va recto hacia la puerta (fila 12)
-// y luego a la fila 11. La IA no decide hasta haber cruzado.
+// Mientras sale de la pen, el fantasma sube por la puerta (fila 12) hasta
+// la fila 11 y luego se aleja por el pasillo antes de liberar la IA.
 function exitGhost( game, g ) {
   const grid = game.grid;
+  const x = Math.round( g.x );
+  const y = Math.round( g.y );
 
-  if ( g.y <= 11 ) {
+  if ( y <= 11 && ( x <= 10 || x >= 17 ) ) {
     g.exiting = false;
     return;
   }
 
-  g.dir = 'up';
-  if ( !canMove( grid, Math.round( g.x ), Math.round( g.y ), 'up', 'ghost' ) ) return;
+  g.dir = y > 11 ? 'up' : ( x <= 13.5 ? 'left' : 'right' );
+  if ( !canMove( grid, x, y, g.dir, 'ghost' ) ) return;
 }
 
 function moveGhost( game, g, frame ) {
@@ -199,13 +201,14 @@ function moveGhost( game, g, frame ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
-  // Si tarda demasiado en cruzar, recolocar en la puerta y seguir saliendo.
-  if ( g.exiting && g.releaseFrame !== null &&
+  // Si tarda demasiado en cruzar, recolocar en la puerta una sola vez.
+  if ( g.exiting && g.releaseFrame !== null && g.y > 11 &&
        frame - g.releaseFrame >= EXIT_TIMEOUT_FRAMES ) {
     const index = game.ghosts.indexOf( g );
     g.x = index % 2 === 0 ? 13 : 14;
     g.y = 12;
     g.dir = 'up';
+    g.releaseFrame = frame;
   }
 
   if ( aligned( g.x ) && aligned( g.y ) ) {

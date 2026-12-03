@@ -14,7 +14,7 @@ La SPEC 01 dejó dos fantasmas compartiendo celda de inicio (Inky y Clyde en (13
 **In:**
 
 - Cuatro posiciones iniciales distintas en `GHOST_STARTS` (`src/js/maze.js`), sin modificar `MAZE`.
-- Un estado de "saliendo de la pen" por fantasma, con dirección forzada hacia la puerta (fila 12, columnas 13–14) y luego hacia la fila 11.
+- Un estado de "saliendo de la pen" por fantasma, con dirección forzada hacia la puerta (fila 12, columnas 13–14), luego `up` hasta la fila 11 y un tramo lateral por el pasillo hasta alejarse al menos 3 celdas de la puerta antes de activar la IA.
 - La IA normal (`decideGhost`) se aplica recién cuando el fantasma ha cruzado la puerta.
 - Un límite fijo de 60 frames desde la liberación: si no ha cruzado la puerta, se le fuerza la dirección de salida.
 - Velocidad de Blinky de `0.15` celdas/frame; los otros tres mantienen `0.1`.
@@ -80,8 +80,8 @@ Convenciones que se mantienen:
 1. **`src/js/maze.js`:** sustituir `GHOST_STARTS` por las cuatro entradas del data model. Comprobar en consola que las cuatro posiciones son distintas y que `MAZE` no cambió.
 2. **`src/js/game.js` (datos):** añadir `BLINKY_SPEED` y `EXIT_TIMEOUT_FRAMES`. En `createGame()`, asignar `speed: BLINKY_SPEED` a Blinky y `GHOST_SPEED` a los demás, e inicializar `exiting: i === 0` y `releaseFrame: null`. En `resetPositions()` restaurar lo mismo para los cuatro. Verificar que una partida nueva arranca con cuatro celdas distintas y Blinky a `0.15`.
 3. **`src/js/game.js` (liberación):** en `releaseGhosts(game, frame)`, al marcar `released = true` por primera vez, poner `exiting = true` y `releaseFrame = frame`. Verificar que en frame 90 Pinky queda `exiting: true` con `releaseFrame: 90` y en frame 89 sigue `false`.
-4. **`src/js/game.js` (ruta de salida):** crear `exitGhost(game, g)` que fuerce `dir = 'up'` mientras `g.y > 11` y la celda de arriba sea transitable; si `g.y <= 11`, marcar `exiting = false`. Llamarla desde `moveGhost()` antes de `decideGhost()`: mientras `exiting` sea `true`, se usa la dirección forzada y no se llama a la IA. Verificar que un fantasma liberado en (14,13) llega a la fila 11 en menos de 60 frames sin girar en círculos.
-5. **`src/js/game.js` (límite de tiempo):** al inicio de `moveGhost()`, si `released && exiting && frame - releaseFrame >= EXIT_TIMEOUT_FRAMES`, recolocar al fantasma en la celda de salida de la puerta correspondiente a su índice (`x = 13` para índice par, `x = 14` para impar, `y = 12`) y mantener `exiting = true` con `dir = 'up'`. `update()` pasa `frame` a `moveGhost()`. Verificar que ningún fantasma conserva `exiting === true` más allá de 60 frames después de su liberación.
+4. **`src/js/game.js` (ruta de salida):** crear `exitGhost(game, g)` con dos fases: (a) si `g.y > 11`, forzar `dir = 'up'` hacia la puerta; (b) al llegar a la fila 11, forzar `dir = 'left'` si `g.x <= 13.5` o `dir = 'right'` si `g.x > 13.5`, y marcar `exiting = false` cuando `g.x <= 10` o `g.x >= 17`. La fila 10 es muro en el pasillo central, así que el tramo de alejamiento debe ser lateral por la fila 11. Llamarla desde `moveGhost()` antes de `decideGhost()`: mientras `exiting` sea `true`, se usa la dirección forzada y no se llama a la IA. Verificar que un fantasma liberado en (14,13) llega a x ≥ 17 en menos de 60 frames sin girar en círculos.
+5. **`src/js/game.js` (límite de tiempo):** al inicio de `moveGhost()`, si `released && exiting && g.y > 11 && frame - releaseFrame >= EXIT_TIMEOUT_FRAMES`, recolocar al fantasma en la celda de salida de la puerta correspondiente a su índice (`x = 13` para índice par, `x = 14` para impar, `y = 12`), fijar `dir = 'up'` y actualizar `releaseFrame = frame` para que la recolocación ocurra una sola vez. La condición `g.y > 11` evita recolocar a un fantasma que ya cruzó pero aún se aleja por la fila 11. `update()` pasa `frame` a `moveGhost()`. Verificar que ningún fantasma conserva `exiting === true` de forma indefinida.
 6. **`src/js/game.js` (IA):** `decideGhost()` sigue intacto y solo se ejecuta cuando `exiting === false`. Verificar que Blinky persigue con Manhattan desde el momento en que cruza la puerta y que los demás conservan sus reglas de la SPEC 01.
 7. **Verificación final en navegador:** abrir `src/index.html`, iniciar partida y comprobar visualmente que los cuatro fantasmas arrancan separados, que los tres de la pen salen por la puerta en orden y que Blinky alcanza a Pac-Man antes que los otros.
 
@@ -96,10 +96,10 @@ Convenciones que se mantienen:
 - [ ] Con `frame = 89` sigue habiendo 1 fantasma liberado; con `frame = 90`, 2; con `frame = 180`, 3; con `frame = 270`, 4.
 - [ ] Un fantasma recién liberado tiene `exiting === true` y `releaseFrame` igual al frame de su liberación.
 - [ ] Mientras `exiting === true`, `decideGhost()` no se llama: la dirección del fantasma es siempre `up` salvo en el límite de tiempo.
-- [ ] Ningún fantasma tiene `exiting === true` más de 60 frames después de `releaseFrame`.
-- [ ] Todo fantasma liberado llega a la fila 11 o menos (cruza la puerta de la fila 12) antes de que venza `EXIT_TIMEOUT_FRAMES`.
-- [ ] Una vez cruzada la puerta, cada fantasma aplica su IA de la SPEC 01 según su `kind`.
-- [ ] Blinky arranca en (13,14) y su `exiting` se vuelve `false` al llegar a la fila 11 o menos.
+- [ ] Ningún fantasma conserva `exiting === true` de forma indefinida: todos salen en menos de 60 frames desde su liberación o desde la única recolocación por timeout.
+- [ ] Todo fantasma liberado cruza la puerta de la fila 12, llega a la fila 11 y se aleja hasta `x <= 10` o `x >= 17` antes de que venza `EXIT_TIMEOUT_FRAMES`.
+- [ ] Una vez alejado (fila 11 y `x <= 10` o `x >= 17`), cada fantasma aplica su IA de la SPEC 01 según su `kind`.
+- [ ] Blinky arranca en (13,14) y su `exiting` se vuelve `false` al alcanzar `x <= 10` o `x >= 17` en la fila 11.
 - [ ] Los fantasmas siguen sin atravesar muros (`1`) y sí pueden cruzar la puerta (`3`) y el túnel de la fila 14.
 - [ ] `update()` no llama a `performance.now()` ni a `Date.now()`.
 - [ ] Tras perder una vida, las posiciones, `released`, `exiting` y `releaseFrame` vuelven a su estado inicial.
@@ -107,7 +107,7 @@ Convenciones que se mantienen:
 ## Decisions
 
 - **Yes:** separar los fantasmas editando solo `GHOST_STARTS` en `maze.js`. Mantiene la fuente de verdad de las posiciones iniciales en un solo archivo y no toca el laberinto ni el render.
-- **Yes:** dirección forzada `up` hacia la puerta antes de aplicar la IA. Es determinista, barata y evita que un fantasma recién liberado se quede girando dentro de la pen.
+- **Yes:** dirección forzada `up` a la fila 11 y luego un tramo lateral hasta `x <= 10` o `x >= 17` antes de aplicar la IA. Es determinista, barata y evita que un fantasma recién liberado se quede girando dentro de la pen o vuelva a entrar justo tras cruzar. Tras verificar en el Paso 7 que con `y <= 11` los fantasmas regresaban hacia la puerta, se añade el alejamiento lateral; la fila 10 es muro en el pasillo central, así que no se puede seguir subiendo.
 - **Yes:** límite de `EXIT_TIMEOUT_FRAMES = 60` con recolocación en la puerta. Garantiza la salida sin depender de que la IA encuentre el hueco, y usa el `frame` ya existente.
 - **Yes:** `BLINKY_SPEED = 0.15` celdas/frame (50% más rápido que los otros). Refuerza su rol de perseguidor sin cambiar la velocidad de Pac-Man (`0.125`).
 - **Yes:** revertir explícitamente el "No: velocidades distintas por fantasma" de SPEC 01. El nuevo requisito del usuario prevalece; SPEC 01 se deja intacta para conservar el historial y esta spec registra el cambio.
@@ -123,6 +123,7 @@ Convenciones que se mantienen:
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | La ruta forzada `up` choca con un muro si el fantasma está en (13,15)    | La celda (13,14) y (13,13) son transitables; `exitGhost` verifica `canMove()` antes de forzar y el timeout recoloca en la puerta.                       |
 | Recolocar en la puerta puede solapar dos fantasmas con la misma paridad  | La recolocación usa `x = 13` para índice par y `x = 14` para impar, distinto por construcción.                                                          |
+| El timeout se dispara cada frame y devuelve al fantasma a la puerta      | La recolocación solo ocurre si `g.y > 11` y actualiza `releaseFrame = frame`, así que aplica una sola vez por liberación.                               |
 | Blinky arranca fuera de la pen y su `exiting` podría activarse por error | `createGame()` y `resetPositions()` fijan `exiting` según `i === 0`, y `releaseGhosts()` no lo reactiva para el índice 0 porque ya está `released`.     |
 | A 120 fps los 60 frames duran medio segundo                              | Se documenta que el diseño usa frames, no segundos reales, igual que `RELEASE_FRAMES` en SPEC 01.                                                       |
 | El `frame` global sigue creciendo durante overlays                       | `update()` solo corre en estado `playing`; los flags se reinician en `createGame()`, por lo que `releaseFrame` siempre es relativo a la partida activa. |
