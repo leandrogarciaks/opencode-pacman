@@ -1,6 +1,6 @@
 # SPEC 03 — Power Pellets: píldoras de poder en las esquinas
 
-> **Status:** Aprobado
+> **Status:** Implementado
 > **Depends on:** SPEC 01, SPEC 02
 > **Date:** 2026-12-03
 > **Objective:** Añadir cuatro píldoras de poder en las esquinas del laberinto que, al ser comidas, invierten el comportamiento de los fantasmas durante 300 frames para que Pac-Man pueda comérselos.
