@@ -224,7 +224,11 @@ function collides( a, b ) {
 function releaseGhosts( game, frame ) {
   const releasedCount = Math.min( 4, Math.floor( frame / RELEASE_FRAMES ) + 1 );
   game.ghosts.forEach( ( g, i ) => {
-    if ( i < releasedCount ) g.released = true;
+    if ( i < releasedCount && !g.released ) {
+      g.released = true;
+      g.exiting = true;
+      g.releaseFrame = frame;
+    }
   } );
 }
 
