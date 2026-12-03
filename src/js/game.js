@@ -154,14 +154,17 @@ function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
 
-  const options = Object.keys( DIRS ).filter( ( dir ) => {
-    if ( dir === OPPOSITE[ g.dir ] || !canMove( grid, g.x, g.y, dir, 'ghost' ) ) return false;
+  const passable = Object.keys( DIRS ).filter(
+    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
+  );
+  const options = passable.filter( ( dir ) => {
     const d = DIRS[ dir ];
     return hasExit( grid, g.x + d.x, g.y + d.y, dir );
   } );
-  // Sin salida (callejon): conservar la direccion actual. Cambiarla aqui
-  // haria que los ojos oscilaran cada frame sin que el fantasma se mueva.
-  const choices = options.length ? options : [ g.dir ];
+  // Preferir rutas con salida; si no las hay, usar cualquier celda transitable
+  // antes que quedarse mirando un muro. Solo si no hay ninguna se conserva
+  // la direccion actual (evita el parpadeo de ojos en callejones reales).
+  const choices = options.length ? options : ( passable.length ? passable : [ g.dir ] );
 
   const px = Math.round( p.x );
   const py = Math.round( p.y );
@@ -197,7 +200,7 @@ function exitGhost( game, g ) {
   const x = Math.round( g.x );
   const y = Math.round( g.y );
 
-  if ( y <= 11 && ( x <= 10 || x >= 17 ) ) {
+  if ( aligned( g.x ) && aligned( g.y ) && y <= 11 && ( x <= 10 || x >= 17 ) ) {
     g.exiting = false;
     return;
   }
@@ -231,8 +234,21 @@ function moveGhost( game, g, frame ) {
   }
 
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
+  const nx = g.x + d.x * g.speed;
+  const ny = g.y + d.y * g.speed;
+  // Validar la celda destino tambien entre alineaciones: con velocidad
+  // fraccionaria (0.15) la IA no se decide cada frame y podia entrar en un muro.
+  if ( !canMove( grid, Math.round( nx ), Math.round( ny ), g.dir, 'ghost' ) ) {
+    // Volver a la celda de la que viene, no al redondeo mas cercano:
+    // desde 11.55 yendo up el redondeo daria 12 (la puerta) en vez de 11.
+    const backX = ( d.x < 0 ) ? Math.floor( g.x ) : Math.ceil( g.x );
+    const backY = ( d.y < 0 ) ? Math.floor( g.y ) : Math.ceil( g.y );
+    g.x = d.x !== 0 ? backX : Math.round( g.x );
+    g.y = d.y !== 0 ? backY : Math.round( g.y );
+    return;
+  }
+  g.x = nx;
+  g.y = ny;
   wrapTunnel( g, width );
 }
 
