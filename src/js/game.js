@@ -341,15 +341,31 @@ function update( game, frame ) {
   game.ghosts.forEach( ( g ) => moveGhost( game, g, frame ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( !collides( game.pacman, g ) ) continue;
+
+    if ( g.released && isFrightened( game, frame ) ) {
+      // Comer fantasma asustado: puntos crecientes y vuelta a la pen, sin
+      // quitar vidas. No se comen fantasmas que aun estan en la pen.
+      const i = game.ghosts.indexOf( g );
+      game.score += EAT_GHOST_POINTS * Math.pow( 2, game.ghostsEaten );
+      game.ghostsEaten++;
+      g.x = GHOST_STARTS[ i ].x;
+      g.y = GHOST_STARTS[ i ].y;
+      g.dir = 'up';
+      g.speed = i === 0 ? BLINKY_SPEED : GHOST_SPEED;
+      g.released = false;
+      g.exiting = false;
+      g.releaseFrame = null;
+      continue;
     }
+
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
