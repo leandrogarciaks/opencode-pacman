@@ -1,6 +1,6 @@
 # SPEC 02 — Fantasmas sin superposición inicial, salida forzada de la pen y Blinky más rápido
 
-> **Status:** Aprobado
+> **Status:** Implementado
 > **Depends on:** SPEC 01
 > **Date:** 2026-12-03
 > **Objective:** Corregir la superposición inicial de los fantasmas, garantizar que salgan de la pen tras ser liberados y darle a Blinky más velocidad que al resto.
