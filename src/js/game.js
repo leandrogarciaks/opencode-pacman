@@ -179,6 +179,20 @@ function decideGhost( game, g ) {
   }
 }
 
+// Mientras sale de la pen, el fantasma va recto hacia la puerta (fila 12)
+// y luego a la fila 11. La IA no decide hasta haber cruzado.
+function exitGhost( game, g ) {
+  const grid = game.grid;
+
+  if ( g.y <= 11 ) {
+    g.exiting = false;
+    return;
+  }
+
+  g.dir = 'up';
+  if ( !canMove( grid, Math.round( g.x ), Math.round( g.y ), 'up', 'ghost' ) ) return;
+}
+
 function moveGhost( game, g ) {
   if ( !g.released ) return; // fantasma aun en la pen: inmovil, sin decidir
 
@@ -188,7 +202,8 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
-    decideGhost( game, g );
+    if ( g.exiting ) exitGhost( game, g );
+    else decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
