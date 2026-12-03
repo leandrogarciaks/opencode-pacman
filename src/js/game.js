@@ -16,6 +16,28 @@ const BLINKY_SPEED = 0.15;  // 50% mas rapido: perseguidor directo
 const RELEASE_FRAMES = 90;  // 1,5 s a 60 fps entre liberaciones de fantasmas
 const EXIT_TIMEOUT_FRAMES = 60; // 1 s a 60 fps para cruzar la puerta tras liberarse
 
+const POWER_PELLET = 4;      // tile de pildora de poder (caracter 'o' en MAZE_STR)
+const FRIGHT_FRAMES = 300;   // 5 s a 60 fps de efecto de miedo
+const FRIGHT_GHOST_SPEED = 0.075; // mitad de GHOST_SPEED (0.1)
+const EAT_GHOST_POINTS = 200; // se duplica por cada fantasma del mismo efecto
+
+// El efecto de miedo se deriva del frame global, no de un reloj ni de un
+// flag duplicado en cada fantasma.
+function isFrightened( game, frame ) {
+  return game.frightStartFrame !== null && frame - game.frightStartFrame < FRIGHT_FRAMES;
+}
+
+// Activa (o reinicia) el efecto al comer una pildora. Todos los fantasmas
+// liberados invierten direccion de inmediato, aunque esten saliendo de la pen;
+// exitGhost() volvera a forzar su ruta en la siguiente alineacion.
+function activateFright( game, frame ) {
+  game.frightStartFrame = frame;
+  game.ghostsEaten = 0;
+  game.ghosts.forEach( ( g ) => {
+    if ( g.released ) g.dir = OPPOSITE[ g.dir ];
+  } );
+}
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -24,13 +46,20 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  let powerPellets = 0;
+  for ( const row of grid ) for ( const v of row ) {
+    if ( v === 2 ) dots++;
+    else if ( v === POWER_PELLET ) powerPellets++;
+  }
 
   return {
     state: 'start',
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    powerPellets,
+    frightStartFrame: null, // frame en que se comio la ultima pildora; null = inactivo
+    ghostsEaten: 0,         // fantasmas comidos en el efecto actual
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -86,7 +115,7 @@ function wrapTunnel( a, width ) {
   }
 }
 
-function movePacman( game ) {
+function movePacman( game, frame ) {
   const p = game.pacman;
   const grid = game.grid;
   const width = grid[ 0 ].length;
@@ -105,6 +134,12 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+    }
+    // Comer pildora de poder: reinicia el temporizador y el contador de puntos.
+    if ( grid[ p.y ][ p.x ] === POWER_PELLET ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.powerPellets--;
+      activateFright( game, frame );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -150,7 +185,7 @@ function hasExit( grid, x, y, fromDir ) {
   );
 }
 
-function decideGhost( game, g ) {
+function decideGhost( game, g, frame ) {
   const grid = game.grid;
   const p = game.pacman;
 
@@ -168,6 +203,13 @@ function decideGhost( game, g ) {
 
   const px = Math.round( p.x );
   const py = Math.round( p.y );
+
+  // Asustado: huye maximizando la distancia Manhattan, sin importar su
+  // personalidad. Mantiene el filtro de callejones y el fallback anteriores.
+  if ( isFrightened( game, frame ) ) {
+    g.dir = chooseByTarget( g, choices, px, py, true );
+    return;
+  }
 
   if ( g.kind === 'blinky' ) {
     // Perseguidor directo: minimiza Manhattan a Pac-Man.
@@ -229,13 +271,14 @@ function moveGhost( game, g, frame ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
     if ( g.exiting ) exitGhost( game, g );
-    else decideGhost( game, g );
+    else decideGhost( game, g, frame );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
   const d = DIRS[ g.dir ];
-  const nx = g.x + d.x * g.speed;
-  const ny = g.y + d.y * g.speed;
+  const speed = isFrightened( game, frame ) ? FRIGHT_GHOST_SPEED : g.speed;
+  const nx = g.x + d.x * speed;
+  const ny = g.y + d.y * speed;
   // Validar la celda destino tambien entre alineaciones: con velocidad
   // fraccionaria (0.15) la IA no se decide cada frame y podia entrar en un muro.
   if ( !canMove( grid, Math.round( nx ), Math.round( ny ), g.dir, 'ghost' ) ) {
@@ -253,6 +296,21 @@ function moveGhost( game, g, frame ) {
 }
 
 function resetPositions( game ) {
+  // Restaurar el efecto y las pildoras desde la matriz pristina: solo se
+  // copian sus celdas 4, sin tocar dots ni paredes ya comidas/movidas.
+  game.frightStartFrame = null;
+  game.ghostsEaten = 0;
+  let powerPellets = 0;
+  for ( let y = 0; y < MAZE.length; y++ ) {
+    for ( let x = 0; x < MAZE[ y ].length; x++ ) {
+      if ( MAZE[ y ][ x ] === POWER_PELLET ) {
+        game.grid[ y ][ x ] = POWER_PELLET;
+        powerPellets++;
+      }
+    }
+  }
+  game.powerPellets = powerPellets;
+
   const p = game.pacman;
   p.x = PACMAN_START.x;
   p.y = PACMAN_START.y;
@@ -287,20 +345,44 @@ function releaseGhosts( game, frame ) {
 }
 
 function update( game, frame ) {
+  // Un solo calculo por frame: expira antes de mover y antes de colisiones.
+  if ( game.frightStartFrame !== null && !isFrightened( game, frame ) ) {
+    game.frightStartFrame = null;
+    game.ghostsEaten = 0;
+    // Los fantasmas comidos vuelven a la pen por la ruta forzada de SPEC 02.
+    releaseGhosts( game, frame );
+  }
+
   releaseGhosts( game, frame );
-  movePacman( game );
+  movePacman( game, frame );
   game.ghosts.forEach( ( g ) => moveGhost( game, g, frame ) );
 
   for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+    if ( !collides( game.pacman, g ) ) continue;
+
+    if ( g.released && isFrightened( game, frame ) ) {
+      // Comer fantasma asustado: puntos crecientes y vuelta a la pen, sin
+      // quitar vidas. No se comen fantasmas que aun estan en la pen.
+      const i = game.ghosts.indexOf( g );
+      game.score += EAT_GHOST_POINTS * Math.pow( 2, game.ghostsEaten );
+      game.ghostsEaten++;
+      g.x = GHOST_STARTS[ i ].x;
+      g.y = GHOST_STARTS[ i ].y;
+      g.dir = 'up';
+      g.speed = i === 0 ? BLINKY_SPEED : GHOST_SPEED;
+      g.released = false;
+      g.exiting = false;
+      g.releaseFrame = null;
+      continue;
     }
+
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
