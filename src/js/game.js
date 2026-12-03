@@ -334,6 +334,8 @@ function update( game, frame ) {
   if ( game.frightStartFrame !== null && !isFrightened( game, frame ) ) {
     game.frightStartFrame = null;
     game.ghostsEaten = 0;
+    // Los fantasmas comidos vuelven a la pen por la ruta forzada de SPEC 02.
+    releaseGhosts( game, frame );
   }
 
   releaseGhosts( game, frame );
