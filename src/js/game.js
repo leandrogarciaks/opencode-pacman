@@ -21,6 +21,18 @@ const FRIGHT_FRAMES = 300;   // 5 s a 60 fps de efecto de miedo
 const FRIGHT_GHOST_SPEED = 0.075; // mitad de GHOST_SPEED (0.1)
 const EAT_GHOST_POINTS = 200; // se duplica por cada fantasma del mismo efecto
 
+// El efecto de miedo se deriva del frame global, no de un reloj ni de un
+// flag duplicado en cada fantasma.
+function isFrightened( game, frame ) {
+  return game.frightStartFrame !== null && frame - game.frightStartFrame < FRIGHT_FRAMES;
+}
+
+// Activa (o reinicia) el efecto al comer una pildora.
+function activateFright( game, frame ) {
+  game.frightStartFrame = frame;
+  game.ghostsEaten = 0;
+}
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -122,8 +134,7 @@ function movePacman( game, frame ) {
     if ( grid[ p.y ][ p.x ] === POWER_PELLET ) {
       grid[ p.y ][ p.x ] = 0;
       game.powerPellets--;
-      game.frightStartFrame = frame;
-      game.ghostsEaten = 0;
+      activateFright( game, frame );
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -253,8 +264,9 @@ function moveGhost( game, g, frame ) {
   }
 
   const d = DIRS[ g.dir ];
-  const nx = g.x + d.x * g.speed;
-  const ny = g.y + d.y * g.speed;
+  const speed = isFrightened( game, frame ) ? FRIGHT_GHOST_SPEED : g.speed;
+  const nx = g.x + d.x * speed;
+  const ny = g.y + d.y * speed;
   // Validar la celda destino tambien entre alineaciones: con velocidad
   // fraccionaria (0.15) la IA no se decide cada frame y podia entrar en un muro.
   if ( !canMove( grid, Math.round( nx ), Math.round( ny ), g.dir, 'ghost' ) ) {
@@ -306,6 +318,12 @@ function releaseGhosts( game, frame ) {
 }
 
 function update( game, frame ) {
+  // Un solo calculo por frame: expira antes de mover y antes de colisiones.
+  if ( game.frightStartFrame !== null && !isFrightened( game, frame ) ) {
+    game.frightStartFrame = null;
+    game.ghostsEaten = 0;
+  }
+
   releaseGhosts( game, frame );
   movePacman( game, frame );
   game.ghosts.forEach( ( g ) => moveGhost( game, g, frame ) );
